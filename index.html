@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StoryWeaver - Generador de Cuentos Ilustrados</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Fuentes para lectura -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Lora:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;600&display=swap');
+
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* Tipografía de Cuento */
+        .font-story-title { font-family: 'Cinzel', serif; }
+        .font-story-text { font-family: 'Lora', serif; line-height: 1.8; }
+
+        /* Scrollbars */
+        .thin-scroll::-webkit-scrollbar { width: 6px; }
+        .thin-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 3px; }
+        .thin-scroll::-webkit-scrollbar-track { background-color: transparent; }
+
+        /* Estados de Capítulo */
+        .status-pending { border-left: 4px solid #cbd5e1; opacity: 0.7; }
+        .status-writing { border-left: 4px solid #f59e0b; background: #fffbeb; }
+        .status-illustrating { border-left: 4px solid #8b5cf6; background: #f3e8ff; }
+        .status-done { border-left: 4px solid #10b981; background: white; }
+
+        /* Animaciones */
+        @keyframes fade-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-enter { animation: fade-in 0.5s ease-out forwards; }
+
+        /* SVG Container */
+        .illustration-box {
+            background-color: #f8fafc;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 10px 10px;
+            display: flex; align-items: center; justify-content: center;
+            overflow: hidden;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            aspect-ratio: 1/1;
+        }
+        .illustration-box svg { width: 100%; height: 100%; object-fit: contain; }
+    </style>
+</head>
+<body>
+
+    <!-- HEADER -->
+    <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20 shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-900 text-white rounded-lg flex items-center justify-center text-xl shadow-lg">
+                <i class="fa-solid fa-book-open-reader"></i>
+            </div>
+            <div>
+                <h1 class="font-story-title text-xl font-bold text-slate-800 leading-none">StoryWeaver</h1>
+                <p class="text-xs text-slate-500 font-sans">AI Story & Illustration Engine</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button onclick="auth.login()" id="btn-auth" class="text-xs font-bold px-4 py-2 rounded-full border transition-colors">
+                <i class="fa-solid fa-plug"></i> Conectar IA
+            </button>
+            <button onclick="app.downloadBook()" id="btn-download" class="hidden bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-700 transition-colors">
+                <i class="fa-solid fa-file-pdf mr-2"></i> Descargar HTML
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN LAYOUT -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- SIDEBAR: CONTROLS & INPUT -->
+        <aside class="w-1/3 max-w-md bg-white border-r border-slate-200 flex flex-col z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
+            <div class="p-6 flex flex-col h-full">
+                
+                <div class="mb-6">
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">La Idea del Cuento</label>
+                    <textarea id="story-prompt" class="w-full h-32 bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none font-story-text text-slate-700" placeholder="Ej: Un robot jardinero que descubre una flor mágica en Marte..."></textarea>
+                </div>
+
+                <div id="progress-panel" class="flex-1 overflow-y-auto mb-4 space-y-3 hidden">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase">Progreso de Generación</h3>
+                    
+                    <!-- Steps -->
+                    <div id="step-plan" class="flex items-center gap-3 p-3 rounded-lg bg-slate-50 text-slate-400 text-sm">
+                        <i class="fa-solid fa-circle-notch"></i> <span>1. Planificación (Estructura)</span>
+                    </div>
+                    <div id="step-write" class="flex items-center gap-3 p-3 rounded-lg bg-slate-50 text-slate-400 text-sm">
+                        <i class="fa-solid fa-circle-notch"></i> <span>2. Escritura (Capítulos)</span>
+                    </div>
+                    <div id="step-art" class="flex items-center gap-3 p-3 rounded-lg bg-slate-50 text-slate-400 text-sm">
+                        <i class="fa-solid fa-circle-notch"></i> <span>3. Ilustración (SVG Engine)</span>
+                    </div>
+                </div>
+
+                <button onclick="generator.startSequence()" id="btn-generate" class="w-full py-4 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all active:scale-95 text-lg flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Crear Cuento
+                </button>
+            </div>
+        </aside>
+
+        <!-- BOOK VIEWER -->
+        <main class="flex-1 bg-slate-100 overflow-y-auto thin-scroll p-8 relative">
+            <div id="book-container" class="max-w-3xl mx-auto space-y-12 pb-20">
+                
+                <!-- Placeholder State -->
+                <div id="empty-state" class="flex flex-col items-center justify-center h-[60vh] text-slate-400">
+                    <i class="fa-solid fa-feather text-6xl mb-4 opacity-20"></i>
+                    <p class="text-lg font-serif italic">"Toda gran historia comienza con una idea..."</p>
+                </div>
+
+                <!-- Generated Content Will Be Injected Here -->
+
+            </div>
+        </main>
+
+    </div>
+
+    <!-- LOGIC -->
+    <script>
+        /* --- 1. AUTHENTICATION (Pollinations) --- */
+        const auth = {
+            key: localStorage.getItem('pollinations_api_key'),
+            init() {
+                this.updateUI();
+                // Check URL params for callback
+                const hash = window.location.hash;
+                if(hash.includes('key=')) {
+                    const key = hash.split('key=')[1].split('&')[0];
+                    if(key) {
+                        this.key = key;
+                        localStorage.setItem('pollinations_api_key', key);
+                        window.location.hash = '';
+                        this.updateUI();
+                    }
+                }
+            },
+            login() {
+                if (this.key) {
+                    if(confirm("¿Desconectar IA?")) {
+                        localStorage.removeItem('pollinations_api_key');
+                        this.key = null;
+                        this.updateUI();
+                    }
+                } else {
+                    const redirectUrl = encodeURIComponent(window.location.href);
+                    window.location.href = `https://enter.pollinations.ai/authorize?redirect_url=${redirectUrl}`;
+                }
+            },
+            updateUI() {
+                const btn = document.getElementById('btn-auth');
+                if (this.key) {
+                    btn.innerHTML = '<i class="fa-solid fa-link"></i> Conectado';
+                    btn.className = "text-xs font-bold px-4 py-2 rounded-full border border-green-200 bg-green-50 text-green-700";
+                } else {
+                    btn.innerHTML = '<i class="fa-solid fa-plug"></i> Conectar IA';
+                    btn.className = "text-xs font-bold px-4 py-2 rounded-full border border-amber-200 bg-amber-50 text-amber-700 animate-pulse";
+                }
+            }
+        };
+
+        /* --- 2. STORY STATE MANAGER --- */
+        const storyManager = {
+            title: "Cuento Sin Título",
+            chapters: [], // [{ id, title, summary, visualPrompt, text: null, svg: null, status: 'pending' }]
+
+            reset() {
+                this.chapters = [];
+                document.getElementById('book-container').innerHTML = '';
+                document.getElementById('empty-state').style.display = 'flex';
+                document.getElementById('btn-download').classList.add('hidden');
+            },
+
+            // Renderiza la estructura vacía de capítulos al recibir el plan
+            initChapters(planData) {
+                this.title = planData.title || "Cuento Generado";
+                this.chapters = planData.chapters.map((ch, idx) => ({
+                    id: idx + 1,
+                    title: ch.title,
+                    summary: ch.summary,
+                    visualPrompt: ch.visual_prompt, // Prompt visual viene del planificador
+                    text: null,
+                    svg: null,
+                    status: 'pending'
+                }));
+
+                document.getElementById('empty-state').style.display = 'none';
+                const container = document.getElementById('book-container');
+                
+                // Título del Libro
+                container.innerHTML = `
+                    <div class="text-center py-10 animate-enter">
+                        <h1 class="font-story-title text-4xl md:text-5xl text-indigo-900 mb-4">${this.title}</h1>
+                        <div class="h-1 w-24 bg-indigo-300 mx-auto rounded-full"></div>
+                    </div>
+                `;
+
+                // Estructura de Capítulos
+                this.chapters.forEach(ch => {
+                    const el = document.createElement('div');
+                    el.id = `chapter-${ch.id}`;
+                    el.className = "bg-white p-8 rounded-xl shadow-sm border border-slate-100 status-pending transition-all duration-500 animate-enter";
+                    el.innerHTML = `
+                        <div class="flex flex-col md:flex-row gap-8">
+                            <!-- Visual Side -->
+                            <div class="w-full md:w-1/3 flex flex-col gap-2">
+                                <div class="illustration-box h-64 md:h-auto md:aspect-[3/4] bg-slate-50 relative">
+                                    <div class="loading-art absolute inset-0 flex flex-col items-center justify-center text-slate-400" id="art-loading-${ch.id}">
+                                        <i class="fa-regular fa-image text-3xl mb-2 opacity-50"></i>
+                                        <span class="text-xs uppercase font-bold tracking-widest status-text">Pendiente</span>
+                                    </div>
+                                    <div id="art-canvas-${ch.id}" class="w-full h-full opacity-0 transition-opacity duration-1000"></div>
+                                </div>
+                                <p class="text-[10px] text-slate-400 text-center italic px-2">${ch.visualPrompt}</p>
+                            </div>
+
+                            <!-- Text Side -->
+                            <div class="w-full md:w-2/3 flex flex-col">
+                                <h2 class="font-story-title text-2xl text-slate-800 mb-2">Capítulo ${ch.id}: ${ch.title}</h2>
+                                <div class="text-xs font-bold text-indigo-500 uppercase tracking-wider mb-6">Sinopsis</div>
+                                
+                                <div id="text-content-${ch.id}" class="font-story-text text-slate-600 text-lg leading-relaxed flex-1">
+                                    <p class="italic text-slate-400 bg-slate-50 p-4 rounded border border-slate-100">
+                                        ${ch.summary}
+                                    </p>
+                                </div>
+                                <div id="text-loading-${ch.id}" class="hidden mt-4 text-amber-500 text-sm font-bold items-center gap-2">
+                                    <i class="fa-solid fa-pen-nib fa-bounce"></i> Escribiendo...
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.appendChild(el);
+                });
+            },
+
+            updateChapterText(index, text) {
+                const ch = this.chapters[index];
+                ch.text = text;
+                ch.status = 'writing_done';
+                
+                const textEl = document.getElementById(`text-content-${ch.id}`);
+                // Formatear texto (saltos de línea a párrafos)
+                const formatted = text.split('\n').filter(p => p.trim() !== '').map(p => `<p class="mb-4">${p}</p>`).join('');
+                textEl.innerHTML = formatted;
+                textEl.classList.remove('text-slate-400', 'italic');
+                textEl.classList.add('text-slate-800');
+
+                // Update UI Status
+                const card = document.getElementById(`chapter-${ch.id}`);
+                card.classList.remove('status-writing');
+                card.classList.add('status-illustrating');
+                document.getElementById(`text-loading-${ch.id}`).classList.add('hidden');
+            },
+
+            updateChapterArt(index, svg) {
+                const ch = this.chapters[index];
+                ch.svg = svg;
+                ch.status = 'done';
+
+                const canvas = document.getElementById(`art-canvas-${ch.id}`);
+                const loader = document.getElementById(`art-loading-${ch.id}`);
+                
+                // Inyectar SVG
+                canvas.innerHTML = svg;
+                canvas.classList.remove('opacity-0');
+                loader.classList.add('opacity-0');
+                
+                const card = document.getElementById(`chapter-${ch.id}`);
+                card.classList.remove('status-illustrating');
+                card.classList.add('status-done');
+            }
+        };
+
+        /* --- 3. GENERATOR ENGINE (PLAN -> WRITE -> DRAW) --- */
+        const generator = {
+            
+            async startSequence() {
+                if(!auth.key) return alert("Por favor, conecta la IA primero.");
+                
+                const prompt = document.getElementById('story-prompt').value.trim();
+                if(!prompt) return alert("Escribe una idea para el cuento.");
+
+                const btn = document.getElementById('btn-generate');
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+
+                // UI Progress
+                document.getElementById('progress-panel').classList.remove('hidden');
+                storyManager.reset();
+
+                try {
+                    // STEP 1: PLANIFICACIÓN
+                    this.updateStep('step-plan', 'loading');
+                    const plan = await this.generatePlan(prompt);
+                    storyManager.initChapters(plan);
+                    this.updateStep('step-plan', 'done');
+
+                    // STEP 2 & 3: BUCLE DE GENERACIÓN (Capítulo por Capítulo)
+                    for (let i = 0; i < storyManager.chapters.length; i++) {
+                        const chapter = storyManager.chapters[i];
+                        
+                        // UI: Marcamos capítulo actual escribiendo
+                        document.getElementById(`chapter-${chapter.id}`).classList.add('status-writing');
+                        document.getElementById(`text-loading-${chapter.id}`).classList.remove('hidden');
+                        this.updateStep('step-write', 'loading', `Escribiendo Cap ${i+1}...`);
+
+                        // 2.1 Escribir Texto
+                        // Pasamos contexto de lo escrito anteriormente
+                        const prevContext = i > 0 ? storyManager.chapters[i-1].text.slice(-500) : "Inicio de la historia.";
+                        const text = await this.writeChapter(chapter, prevContext);
+                        storyManager.updateChapterText(i, text);
+
+                        // 2.2 Generar Arte (Pollinator Engine)
+                        this.updateStep('step-art', 'loading', `Ilustrando Cap ${i+1}...`);
+                        const artLoader = document.getElementById(`art-loading-${chapter.id}`);
+                        artLoader.querySelector('.status-text').innerText = "Generando SVG...";
+                        artLoader.querySelector('i').className = "fa-solid fa-wand-magic-sparkles fa-spin text-3xl mb-2 text-violet-500";
+
+                        // Usamos la prompt visual del plan, pero la enriquecemos
+                        const svgCode = await this.generateIllustration(chapter.visualPrompt, chapter.title);
+                        if(svgCode) storyManager.updateChapterArt(i, svgCode);
+                    }
+
+                    this.updateStep('step-write', 'done');
+                    this.updateStep('step-art', 'done');
+                    
+                    document.getElementById('btn-download').classList.remove('hidden');
+                    alert("¡Cuento Completado!");
+
+                } catch (error) {
+                    console.error(error);
+                    alert("Error en la generación: " + error.message);
+                } finally {
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-50');
+                }
+            },
+
+            // --- LLAMADA 1: PLANIFICACIÓN (JSON) ---
+            async generatePlan(idea) {
+                const systemPrompt = `
+                    Actúa como un editor de libros infantiles experto.
+                    Genera una estructura de 3 capítulos basada en la idea del usuario.
+                    
+                    FORMATO DE RESPUESTA OBLIGATORIO (JSON PURO):
+                    {
+                        "title": "Título Creativo del Libro",
+                        "chapters": [
+                            { 
+                                "title": "Título Cap 1", 
+                                "summary": "Resumen breve de lo que pasa (2 lineas)", 
+                                "visual_prompt": "Descripción visual detallada de la escena principal para un artista (sin texto, solo visual)" 
+                            },
+                            ... (hasta 3)
+                        ]
+                    }
+                `;
+
+                const response = await this.callAI(systemPrompt, `Idea: ${idea}. Genera el JSON de planificación.`);
+                // Limpieza de JSON (a veces el modelo añade markdown)
+                const cleanJson = response.replace(/```json/g, '').replace(/```/g, '').trim();
+                return JSON.parse(cleanJson);
+            },
+
+            // --- LLAMADA 2 (x3): ESCRITURA ---
+            async writeChapter(chapter, prevContext) {
+                const systemPrompt = `
+                    Eres un escritor de cuentos galardonado. Escribe el contenido completo del capítulo solicitado.
+                    Estilo: Narrativo, envolvente, adecuado para lectura.
+                    Longitud: Unas 300 palabras.
+                    NO pongas el título, solo el cuerpo del texto.
+                `;
+
+                const userPrompt = `
+                    Capítulo Actual: "${chapter.title}".
+                    Sinopsis: ${chapter.summary}.
+                    Lo que pasó antes: "${prevContext}".
+                    
+                    Escribe el capítulo ahora.
+                `;
+
+                return await this.callAI(systemPrompt, userPrompt);
+            },
+
+            // --- LLAMADA 3 (x3): ILUSTRACIÓN (POLLINATOR ENGINE) ---
+            async generateIllustration(visualPrompt, title) {
+                // Paso 1: Optimización del prompt (Versión simplificada del Pollinator)
+                const optimizedPrompt = await this.optimizeVisualPrompt(visualPrompt, title);
+                
+                // Paso 2: Generación SVG
+                const systemSvg = `
+                    You are a pure SVG code generator.
+                    Return ONLY valid XML SVG code. NO markdown blocks.
+                    ViewBox should be "0 0 1024 1024".
+                    Style: Flat Vector Illustration, Storybook style, Vibrant colors.
+                    Requirements:
+                    1. Use linearGradient and radialGradient for depth.
+                    2. NO <image> tags (base64 is forbidden). Pure vectors.
+                    3. Centered composition.
+                    4. Valid XML structure.
+                `;
+
+                const res = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${auth.key}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'gemini',
+                        messages: [
+                            { role: 'system', content: systemSvg },
+                            { role: 'user', content: `Create SVG for: ${optimizedPrompt}` }
+                        ],
+                        temperature: 0.3
+                    })
+                });
+                
+                const data = await res.json();
+                let content = data.choices[0].message.content;
+                
+                // Extracción robusta de SVG
+                content = content.replace(/```svg/g, '').replace(/```xml/g, '').replace(/```/g, '').trim();
+                const start = content.indexOf('<svg');
+                const end = content.lastIndexOf('</svg>');
+                
+                if (start !== -1 && end !== -1) return content.substring(start, end + 6);
+                return null; // Fallo silencioso (se queda el loader o placeholder)
+            },
+
+            async optimizeVisualPrompt(rawDesc, title) {
+                // Usamos gemini-fast para optimizar el prompt para el motor SVG
+                const prompt = `Convert this description into a Technical SVG Prompt for a children's book illustration: "${rawDesc}". Subject: ${title}. Key words: Vector, Flat, Cute, Simple shapes, Gradient.`;
+                return await this.callAI("You are an SVG Prompt Engineer.", prompt, 'gemini-fast');
+            },
+
+            // Helper genérico para llamadas de texto
+            async callAI(sys, user, model='gemini') {
+                const res = await fetch('[https://gen.pollinations.ai/v1/chat/completions](https://gen.pollinations.ai/v1/chat/completions)', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${auth.key}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: model,
+                        messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+                        temperature: 0.7
+                    })
+                });
+                if(!res.ok) throw new Error("API Error");
+                const data = await res.json();
+                return data.choices[0].message.content;
+            },
+
+            updateStep(id, status, text=null) {
+                const el = document.getElementById(id);
+                const icon = el.querySelector('i');
+                const label = el.querySelector('span');
+                
+                if(text) label.innerText = text;
+
+                if(status === 'loading') {
+                    icon.className = "fa-solid fa-spinner fa-spin text-blue-500";
+                    el.className = "flex items-center gap-3 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm font-bold border border-blue-200 transition-all";
+                } else if(status === 'done') {
+                    icon.className = "fa-solid fa-check text-green-500";
+                    el.className = "flex items-center gap-3 p-3 rounded-lg bg-green-50 text-green-700 text-sm font-bold border border-green-200 transition-all";
+                }
+            }
+        };
+
+        /* --- 4. APP UTILS --- */
+        const app = {
+            init() {
+                auth.init();
+            },
+
+            downloadBook() {
+                // Generar un HTML estático del libro
+                const content = document.getElementById('book-container').innerHTML;
+                const title = storyManager.title;
+                
+                const html = `
+                    <!DOCTYPE html>
+                    <html lang="es">
+                    <head>
+                        <meta charset="UTF-8">
+                        <title>${title}</title>
+                        <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"><\/script>
+                        <style>
+                            @import url('[https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap](https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap)');
+                            body { max-width: 800px; margin: 0 auto; padding: 40px; font-family: 'Lora', serif; background: #fdfbf7; color: #1e293b; }
+                            h1, h2 { font-family: 'Cinzel', serif; color: #312e81; }
+                            p { margin-bottom: 1.5em; line-height: 1.8; }
+                            .illustration { margin: 2em 0; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+                        </style>
+                    </head>
+                    <body>
+                        ${content}
+                    </body>
+                    </html>
+                `;
+                
+                const blob = new Blob([html], {type: "text/html;charset=utf-8"});
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `${title.replace(/\s+/g, '_')}.html`;
+                a.click();
+            }
+        };
+
+        window.onload = () => app.init();
+    </script>
+</body>
+</html>
